@@ -114,7 +114,7 @@ button:focus-visible { outline: 3px solid var(--butter); outline-offset: 3px; }
 .chip[aria-pressed="false"], .btn-quiet[aria-pressed="false"] { color: var(--ink-dim); }
 
 /* ---------- Play ---------- */
-.play { gap: 10px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); overflow: hidden; }
+.play { justify-content: center; gap: 10px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); overflow: hidden; }
 
 .hud { display: flex; align-items: center; gap: 10px; min-height: 52px; }
 .icon-btn {

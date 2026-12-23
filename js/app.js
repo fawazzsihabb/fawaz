@@ -544,6 +544,26 @@ const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ screen }));
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 
+// Installed-app support: a service worker saves the page for offline play. It only runs when the page is served
+// from its own https address (or localhost), not inside another page's frame.
+try {
+  const ownPage = window.top === window.self;
+  const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (ownPage && secure && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      // On the very first visit the fonts load before the service worker is in charge, so hand it their addresses to save.
+      setTimeout(() => {
+        navigator.serviceWorker.ready.then((reg) => {
+          const urls = performance.getEntriesByType('resource').map((e) => e.name)
+            .filter((u) => u.startsWith('https://fonts.googleapis.com/') || u.startsWith('https://fonts.gstatic.com/'));
+          if (urls.length && reg.active) reg.active.postMessage({ type: 'save-fonts', urls });
+        }).catch(() => {});
+      }, 1500);
+    });
+  }
+} catch { /* no service worker: the page still works online */ }
+
 // Handle for automated playtests: drive frames without waiting on the clock.
 window.__arcade = {
   games: GAMES,
