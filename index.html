@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thumb Break</title>
+<meta name="claude:search" content="Thumb Break is a pocket arcade of three small original games made for a phone held in one hand. Pick a game from the menu, play with taps and drags, and try to beat your best score, which is kept on the device. It is a bold cobalt and navy page with chunky lettering and flat geometric shapes; also called a mini game collection, a boredom killer or a casual mobile web arcade.">
+<meta name="theme-color" content="#2b3fd6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Onest:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/arcade.css">
+</head>
+<body>
+<main id="app" class="app">
+
+  <section id="menu" class="screen menu" aria-labelledby="wordmark">
+    <header class="mast">
+      <h1 id="wordmark" class="wordmark"><span>Thumb</span> <span>Break</span></h1>
+      <p class="lede">Three small games for one thumb. Pick one, beat your best, put the phone away.</p>
+    </header>
+    <ul id="cards" class="cards"></ul>
+    <p id="note" class="note" role="status" hidden></p>
+    <footer class="foot">
+      <button id="sound" class="chip" type="button" aria-pressed="true">Sound on</button>
+      <p class="fine">Best scores stay on this phone.</p>
+    </footer>
+  </section>
+
+  <section id="play" class="screen play" hidden aria-live="off">
+    <header class="hud">
+      <button id="back" class="icon-btn" type="button" aria-label="Back to menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="hud-name">
+        <p id="g-title" class="hud-title"></p>
+        <p id="g-status" class="hud-status"></p>
+      </div>
+      <div class="hud-score">
+        <span id="score" class="score">0</span>
+        <p class="hud-best"><span id="score-label">Best</span> <span id="best">0</span></p>
+      </div>
+      <button id="pause" class="icon-btn" type="button" aria-label="Pause">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <div id="stage" class="stage">
+      <canvas id="cv" role="img" aria-label="Game area"></canvas>
+      <div id="ready" class="ready">
+        <p id="hint" class="hint"></p>
+        <p id="go" class="go">Touch to start</p>
+      </div>
+      <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-head">
+        <div class="sheet-card">
+          <p id="sheet-head" class="sheet-head"></p>
+          <p id="sheet-score" class="sheet-score"></p>
+          <p id="sheet-best" class="sheet-best"></p>
+          <div class="sheet-actions">
+            <button id="sheet-main" class="btn btn-main" type="button"></button>
+            <button id="sheet-restart" class="btn" type="button">Start over</button>
+            <button id="sheet-menu" class="btn" type="button">All games</button>
+            <button id="sheet-sound" class="btn btn-quiet" type="button" aria-pressed="true">Sound on</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
