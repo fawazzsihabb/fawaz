@@ -6,7 +6,11 @@
 import { PALETTE } from '../kit.js';
 
 // ---------- Tuning ----------
-const SMALL_COLS = 6, SMALL_ROWS = 8;       // boards 1..20
+// Grids (cols, rows) whenever the 7 x 9 one is not in use, best first: 6 x 8, or a shorter and wider one when the field is
+// too short for thumb-sized tiles (small phones, landscape). The first whose tiles reach MIN_TILE wins, else the largest-tiled.
+const SMALL_GRIDS = [6, 8, 6, 7, 7, 6, 8, 5, 8, 4];
+const MIN_TILE = 36;                        // px
+const CRAMPED_TILE = 30;                    // px; a resize that leaves a live board's tiles under this deals it again
 const BIG_COLS = 7, BIG_ROWS = 9;           // boards 21+ (only if the tiles stay thumb-sized)
 const BIG_FROM_BOARD = 21;
 const BIG_MIN_TILE = 40;                    // px; below this the run stays on the small grid
@@ -158,7 +162,7 @@ export default {
     const pal = api.colors;
 
     // ----- Board (cell index = r * cols + c) -----
-    let cols = SMALL_COLS, rows = SMALL_ROWS, cells = cols * rows;
+    let cols = SMALL_GRIDS[0], rows = SMALL_GRIDS[1], cells = cols * rows;
     const grid = new Uint8Array(MAX_CELLS);        // logical state, changes instantly at commit
     const orig = new Uint8Array(MAX_CELLS);        // the pattern as generated, for restores
     const vis = new Uint8Array(MAX_CELLS);         // what is painted; catches up through flip animations
@@ -166,6 +170,7 @@ export default {
     const flipT = new Float32Array(MAX_CELLS);     // < 0 while waiting for the wave to arrive
     const stamps = new Int8Array(MAX_STAMPS * 4);  // x0, y0, x1, y1 on the vertex lattice (x1, y1 exclusive as cells)
     let k = 1;
+    let cramped = false;                           // the field changed size under a live run and left small tiles
 
     // Generator scratch
     const depth = new Uint8Array(MAX_CELLS);
@@ -301,12 +306,24 @@ export default {
       return lit > 0;
     }
 
+    // The grid for the current board number and field size.
+    function pickGrid() {
+      if (board >= BIG_FROM_BOARD && tileSize(api.w, api.h, BIG_COLS, BIG_ROWS) >= BIG_MIN_TILE) {
+        cols = BIG_COLS; rows = BIG_ROWS;
+      } else {
+        let best = 0;
+        for (let i = 0; i < SMALL_GRIDS.length; i += 2) {
+          const ts = tileSize(api.w, api.h, SMALL_GRIDS[i], SMALL_GRIDS[i + 1]);
+          if (ts > best) { best = ts; cols = SMALL_GRIDS[i]; rows = SMALL_GRIDS[i + 1]; }
+          if (ts >= MIN_TILE) break;
+        }
+      }
+      cells = cols * rows;
+    }
+
     function generate() {
       k = stampsFor(board);
-      const big = board >= BIG_FROM_BOARD && tileSize(api.w, api.h, BIG_COLS, BIG_ROWS) >= BIG_MIN_TILE;
-      cols = big ? BIG_COLS : SMALL_COLS;
-      rows = big ? BIG_ROWS : SMALL_ROWS;
-      cells = cols * rows;
+      pickGrid();
 
       let ok = false;
       for (let tier = 0; tier < 3 && !ok; tier++) {
@@ -314,10 +331,9 @@ export default {
       }
       for (let n = 0; n < 4000 && !ok; n++) ok = roll(3);
       if (!ok) {
-        // Never reached in practice: separate 2x2 stamps on a fixed stagger still satisfy rules 1 and 2.
+        // Never reached in practice: 1x2 stamps side by side, every other one a row lower, share no corner on any grid.
         for (let i = 0; i < k; i++) {
-          const x = (i % 2) * 3, y = ((i / 2) | 0) * 3;
-          stamps[i * 4] = x; stamps[i * 4 + 1] = y; stamps[i * 4 + 2] = x + 2; stamps[i * 4 + 3] = y + 2;
+          stamps[i * 4] = i; stamps[i * 4 + 1] = i & 1; stamps[i * 4 + 2] = i + 1; stamps[i * 4 + 3] = (i & 1) + 2;
         }
       }
 
@@ -456,6 +472,19 @@ export default {
       waveToGrid(INTRO_DUR);
     }
 
+    // The field shrank under a live board (the phone was turned): deal this board again on a grid that fits it.
+    // Nothing is lost but the flips already made on it.
+    function redeal() {
+      const c = cols, r = rows;
+      pickGrid();
+      if (cols === c && rows === r) return;
+      generate();
+      vis.fill(0);
+      flipOn.fill(0);
+      phase = 'intro'; phaseT = 0;
+      waveToGrid(INTRO_DUR);
+    }
+
     function restore() {
       restored = true;
       grid.set(orig);
@@ -553,6 +582,11 @@ export default {
       if (calloutText) { calloutT += dt; if (calloutT >= CALLOUT_DUR && !calloutHold) calloutText = ''; }
 
       phaseT += dt;
+      if (cramped && phase === 'play' && !drag.on) {
+        cramped = false;
+        layout(api.w, api.h);
+        if (L.ts < CRAMPED_TILE) redeal();
+      }
       if (phase === 'intro') {
         if (phaseT >= INTRO_DUR) { phase = 'play'; phaseT = 0; }
       } else if (phase === 'clear') {
@@ -813,7 +847,7 @@ export default {
       board = 1; score = 0; lives = LIVES;
       ended = false; started = false; restored = false; cleanClear = false;
       clock = 0; cleanT = 0; popT = 0; lifeT = 9; demoShift = 0;
-      announced = false;
+      announced = false; cramped = false;
       waveC = 0; waveR = 0;
       calloutText = ''; calloutT = 0; calloutHold = false; calloutMint = false;
       generate();
@@ -848,6 +882,11 @@ export default {
       };
     }
 
-    return { reset, update, draw, pointer, resize: layout, peek };
+    function resize(w, h) {
+      layout(w, h);
+      if (started && !ended && L.ts < CRAMPED_TILE) cramped = true;
+    }
+
+    return { reset, update, draw, pointer, resize, peek };
   },
 };

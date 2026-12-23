@@ -164,7 +164,7 @@ button:focus-visible { outline: 3px solid var(--butter); outline-offset: 3px; }
   display: grid; grid-template-columns: minmax(0, 1fr);
   padding: 18px;
   overflow-y: auto;
-  background: rgba(19, 26, 82, .78);
+  background: rgba(19, 26, 82, .88);
   animation: fade .16s ease both;
 }
 .sheet.locked { pointer-events: none; }
@@ -204,6 +204,15 @@ button:focus-visible { outline: 3px solid var(--butter); outline-offset: 3px; }
 @media (max-height: 520px) {
   .hud { min-height: 44px; }
   .play { gap: 6px; }
+}
+@media (max-height: 420px) {
+  .hint { font-size: 17px; padding: 5px 10px 6px; }
+  .sheet { padding: 10px; }
+  .sheet-head { font-size: 22px; }
+  .sheet-score { font-size: min(44px, calc(300px / (var(--n, 3) * .6))); }
+  .sheet-actions { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+  .sheet-actions .btn { flex: 1 1 40%; min-height: 44px; font-size: 15px; }
+  .sheet-actions .btn-main { font-size: 18px; box-shadow: 0 3px 0 rgba(10, 14, 60, .7); }
 }
 @media (max-width: 340px) {
   .play { padding-left: max(4px, env(safe-area-inset-left)); padding-right: max(4px, env(safe-area-inset-right)); }

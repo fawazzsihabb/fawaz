@@ -33,7 +33,8 @@
 //
 // The play field is roughly 300-410 px wide and 310-780 px tall depending on the phone; always lay out from w and h.
 // Its corners are rounded (26 px), so keep anything important a few px clear of them.
-// After a pause the shell waits for a touch before resuming; that touch is delivered as 'down', except in multiTap games.
+// After a pause the shell waits for a touch before resuming; that touch is delivered as 'down'.
+// A change of size during a live run pauses it.
 //
 // api (see makeApi in ../app.js):
 //   api.w, api.h                 current play field size in CSS px

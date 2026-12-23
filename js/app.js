@@ -26,7 +26,10 @@ let screen = 'menu';
 //            | ending (api.end called, finishing animation) | over (sheet up) | broken (the game threw)
 let run = null;
 let activePointer = null;
-let armAt = 0;           // a fresh run ignores touches until this time, so a double tap on "Play again" cannot start it
+let armAt = 0;           // a fresh or resumed run ignores new touches until this time, so a double tap on a sheet button cannot start it
+let earlyPointer = null; // a thumb that landed inside that window and stayed down: it starts the run with its first move
+let menuArmAt = 0;       // same idea for the menu cards, which appear under the "All games" button
+let keys = false;        // true while the player is using a keyboard: only then is focus moved into and out of the sheets
 let iconDraws = [];
 let lastT = 0;
 
@@ -72,6 +75,8 @@ function fit() {
   const h = Math.max(1, Math.round(r.height));
   const d = clamp(window.devicePixelRatio || 1, 1, 2.5);
   if (w === W && h === H && d === DPR) return;
+  // A rotation or a big jump in size, as opposed to a browser bar sliding a few pixels.
+  const bigChange = W > 1 && (Math.abs(w - W) > W * 0.12 || Math.abs(h - H) > H * 0.12);
   W = w; H = h; DPR = d;
   els.cv.width = Math.round(w * d);
   els.cv.height = Math.round(h * d);
@@ -79,6 +84,8 @@ function fit() {
   if (run.game.resize) guard(() => run.game.resize(W, H));
   // A run that has not started is rebuilt for the new size (rotation, or a page that booted before it was laid out).
   if (run && run.state === 'ready') guard(() => run.game.reset());
+  // After a big change a live run pauses, so the player picks it up again on the new layout.
+  else if (bigChange && run && run.state === 'playing') pauseRun();
 }
 if (window.ResizeObserver) new ResizeObserver(fit).observe(els.stage);
 window.addEventListener('resize', fit);
@@ -140,7 +147,7 @@ function showReady(resuming) {
   els.hint.hidden = resuming;
   els.go.textContent = resuming ? 'Touch to continue' : 'Touch to start';
   const at = run.def.hintAt;
-  els.ready.dataset.at = resuming ? 'middle' : (at === 'top' || at === 'middle' ? at : 'bottom');
+  els.ready.dataset.at = at === 'top' || at === 'middle' ? at : 'bottom';
   els.ready.classList.remove('off');
 }
 
@@ -149,8 +156,15 @@ function restart() {
   bank();
   hideSheet();
   activePointer = null;
+  earlyPointer = null;
   armAt = performance.now() + 250;
+  if (run.state === 'broken' && run.game.resize) {
+    run.state = 'ready';
+    guard(() => run.game.resize(W, H));
+    if (run.state === 'broken') return;
+  }
   run.state = 'ready';
+  run.bestAtStart = store.best(run.def.id);
   run.score = 0;
   run.shown = -1;
   run.status = '';
@@ -179,6 +193,8 @@ function resumeRun() {
   if (!run || run.state !== 'paused') return;
   hideSheet();
   run.state = 'held';
+  armAt = performance.now() + 250;
+  earlyPointer = null;
   setPauseLabel(false);
   showReady(true);
 }
@@ -192,9 +208,9 @@ function togglePause() {
 function finishRun() {
   const id = run.def.id;
   const score = Math.round(run.score);
-  const before = store.best(id);
+  const before = run.bestAtStart || 0;   // the best before this run, even if the score was banked along the way
   const fresh = score > before;
-  if (fresh) store.setBest(id, score);
+  if (score > store.best(id)) store.setBest(id, score);
   run.state = 'over';
   els.best.textContent = fmt(store.best(id));
   showSheet({
@@ -232,7 +248,7 @@ function showSheet({ head, score = '', best = '', fresh = false, main, mainActio
   clearTimeout(lockTimer);
   lockTimer = setTimeout(() => {
     els.sheet.classList.remove('locked');
-    if (!els.sheet.hidden) { try { els.sheetMain.focus({ preventScroll: true }); } catch { /* ignore */ } }
+    if (keys && !els.sheet.hidden) { try { els.sheetMain.focus({ preventScroll: true }); } catch { /* ignore */ } }
   }, lock);
 }
 
@@ -241,7 +257,7 @@ function hideSheet() {
   const hadFocus = els.sheet.contains(document.activeElement);
   els.sheet.hidden = true;
   sheetAction = null;
-  if (hadFocus && !els.play.hidden) { try { els.pause.focus({ preventScroll: true }); } catch { /* ignore */ } }
+  if (hadFocus && !els.play.hidden) { try { if (keys) els.pause.focus({ preventScroll: true }); else document.activeElement.blur(); } catch { /* ignore */ } }
 }
 
 els.sheetMain.addEventListener('click', () => { if (sheetAction) sheetAction(); });
@@ -262,13 +278,17 @@ els.pause.addEventListener('click', () => {
   togglePause();
 });
 
+window.addEventListener('keydown', () => { keys = true; }, true);
+window.addEventListener('pointerdown', () => { keys = false; }, true);
+
 window.addEventListener('keydown', (e) => {
   if (!run || e.repeat) return;
   if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') togglePause();
 });
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); });
-window.addEventListener('pagehide', pauseRun);
+// A hidden tab may be discarded by the phone, so the score is kept before pausing.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { bank(); pauseRun(); } });
+window.addEventListener('pagehide', () => { bank(); pauseRun(); });
 
 // ---------- Sound ----------
 // Browsers only start audio from a real activation (the end of a tap, a click, a key), so listen for those everywhere.
@@ -309,24 +329,34 @@ els.cv.addEventListener('pointerdown', (e) => {
     }
     return;
   }
-  if (run.state === 'ready') {
-    if (performance.now() < armAt) return;
+  if (run.state === 'ready' || run.state === 'held') {
+    if (performance.now() < armAt) { earlyPointer = e.pointerId; return; }
     run.state = 'playing';
     els.ready.classList.add('off');
-  } else if (run.state === 'held') {
-    run.state = 'playing';
-    els.ready.classList.add('off');
-    if (run.def.multiTap) return;   // in a tap game the touch that resumes is not a move
   }
   if (run.state !== 'playing') return;
+  press(e);
+});
+
+function press(e) {
   activePointer = e.pointerId;
+  earlyPointer = null;
   try { els.cv.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   const [x, y] = at(e);
   guard(() => run.game.pointer('down', x, y));
-});
+}
 
 els.cv.addEventListener('pointermove', (e) => {
-  if (!run || e.pointerId !== activePointer || run.state !== 'playing') return;
+  if (!run) return;
+  // A thumb that came down just before the run was armed and is still down starts it with its first move.
+  if (e.pointerId === earlyPointer && activePointer === null && (run.state === 'ready' || run.state === 'held') && performance.now() >= armAt) {
+    e.preventDefault();
+    run.state = 'playing';
+    els.ready.classList.add('off');
+    press(e);
+    return;
+  }
+  if (e.pointerId !== activePointer || run.state !== 'playing') return;
   e.preventDefault();
   const [x, y] = at(e);
   guard(() => run.game.pointer('move', x, y));
@@ -334,6 +364,7 @@ els.cv.addEventListener('pointermove', (e) => {
 
 function release(type) {
   return (e) => {
+    if (e.pointerId === earlyPointer) earlyPointer = null;
     if (e.pointerId !== activePointer) return;
     activePointer = null;
     if (!run || run.state !== 'playing') return;
@@ -438,7 +469,12 @@ function buildMenu() {
 
     b.append(cv, text, best);
     b.setAttribute('aria-label', `Play ${def.title}. ${def.tagline || ''}. Best ${fmt(store.best(def.id))}`);
-    b.addEventListener('click', () => { audio.unlock(); audio.tone(520, 0.07, { type: 'triangle' }); go(def.id); });
+    b.addEventListener('click', (e) => {
+      if (e.detail && performance.now() < menuArmAt) return;   // second half of a double tap on "All games"; keyboard presses pass
+      audio.unlock();
+      audio.tone(520, 0.07, { type: 'triangle' });
+      go(def.id);
+    });
     li.append(b);
     els.cards.append(li);
   }
@@ -449,6 +485,8 @@ function showMenu(note = '') {
   screen = 'menu';
   run = null;
   activePointer = null;
+  earlyPointer = null;
+  menuArmAt = performance.now() + 350;
   hideSheet();
   els.play.hidden = true;
   els.menu.hidden = false;
@@ -482,12 +520,22 @@ function go(name) {
   } catch { /* navigation is a convenience; the screen has already changed */ }
 }
 
-window.addEventListener('hashchange', () => render(location.hash.slice(1)));
+// After a deep link or a hash change, make the address name the screen that is actually showing (a game may have failed to open).
+function sync() {
+  try {
+    if ((location.hash.slice(1) || 'menu') !== screen) {
+      history.replaceState(history.state, '', screen === 'menu' ? location.pathname + location.search : '#' + screen);
+    }
+  } catch { /* ignore */ }
+}
+
+window.addEventListener('hashchange', () => { render(location.hash.slice(1)); sync(); });
 
 function start(data) {
   paintSound();
   const wanted = location.hash.slice(1) || (data && data.screen) || 'menu';
   render(wanted);
+  sync();
   requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(frame); });
 }
 

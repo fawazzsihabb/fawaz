@@ -46,6 +46,9 @@ const RELAX_AFTER = 6.0;
 // ---------- Taps ----------
 const TAP_LOOKAHEAD = 0.034;  // max wall time credited to a tap since the last update (removes frame quantisation)
 const START_GRACE = 0.35;     // a second thumb landing with the first touch, or a double-tap to start, is not a tap
+const RESUME_GAP = 0.25;      // wall seconds without an update: the run was paused. The shell swallows the touch that
+                              // resumes it; a second thumb or a double tap arriving within START_GRACE of that touch
+                              // may strike a ball but is never a stray tap
 const JAM_BASE = 0.10;        // a stray tap locks the line for JAM_BASE + JAM_PER_HEAT * heat. One stray tap costs
 const JAM_PER_HEAT = 0.10;    // 0.10 s; sustained mashing reaches 0.50 s, well over the time a ball spends on the strip
 const HEAT_MAX = 4;
@@ -155,6 +158,7 @@ export default {
     let hits = 0, score = 0, mult = 1;
     let heat = 0, jamUntil = 0;
     let rampAt = -1;        // clock time the fifth ball was let go and the tempo began to tighten, or -1
+    let resumeT = LONG_AGO; // clock time of the first update after a pause
     let tapT = LONG_AGO;    // last tap, for the line dip
     let saveT = LONG_AGO;   // last Save, for the line flash
     let saveUntil = 0;      // > 0 while "Save!" is in the status line
@@ -331,7 +335,9 @@ export default {
     function tap() {
       if (clock < START_GRACE) return;   // the first ball has only just been let go
       const wall = (performance.now() - lastWall) / 1000;
-      const tt = clock + clamp(wall, 0, TAP_LOOKAHEAD);
+      const stale = wall > RESUME_GAP;   // no frame has run since a pause: this touch landed with the one that resumed
+      const resuming = stale || clock - resumeT < START_GRACE;
+      const tt = stale ? clock : clock + clamp(wall, 0, TAP_LOOKAHEAD);
       tapT = tt;
       if (tt < jamUntil) {   // still locked: no penalty, and the lock is not extended
         api.noise(0.015, SND_JAM);
@@ -350,7 +356,7 @@ export default {
         if (y < top) continue;
         if (!best || y > bestY || (y === bestY && b.col < best.col)) { best = b; bestY = y; }
       }
-      if (best) strike(best, bestY, tt); else whiff(tt);
+      if (best) strike(best, bestY, tt); else if (!resuming) whiff(tt);
     }
 
     function beginDrop(i) {
@@ -430,6 +436,7 @@ export default {
         hits = 0; score = 0; mult = 1;
         heat = 0; jamUntil = 0;
         rampAt = -1;
+        resumeT = LONG_AGO;
         tapT = LONG_AGO; saveT = LONG_AGO; saveUntil = 0;
         dropIdx = -1; dropT = 0; fallT = 0;
         endCalls = 0;
@@ -441,7 +448,9 @@ export default {
 
       update(dt) {
         dt = clamp(dt, 0, 0.05);
-        lastWall = performance.now();
+        const now = performance.now();
+        if (phase === PLAY && now - lastWall > RESUME_GAP * 1000) resumeT = clock;
+        lastWall = now;
         if (phase === PLAY) {
           clock += dt;
           heat = Math.max(0, heat - HEAT_DECAY * dt);
