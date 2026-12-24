@@ -1,34 +1,74 @@
-// Thumb Break service worker: makes the page installable and playable offline.
+// Dusk Stack service worker: makes the page installable and playable offline.
 //
 // Strategy: the page's own files are asked from the network first (always revalidated), so a new version shows up on
 // the next launch without any cache-name bookkeeping. The saved copy answers when the phone is offline or the network
 // is slow. The saved set is replaced only as a whole, so it is never half old and half new.
-// Fonts come from Google's servers and never change for a given address, so they are served from the saved copy first.
 
-const CACHE = 'thumb-break';
-const FONT_CACHE = 'thumb-break-fonts';
+const CACHE = 'dusk-stack';
+// Caches this app has used under earlier names. Other sites on the same github.io address share the cache storage,
+// so nothing outside these prefixes is ever touched.
+const OWN_PREFIXES = ['dusk-stack', 'thumb-break'];
 const NETWORK_WAIT_MS = 3000;
 const SLOW_MEMORY_MS = 15000;
 const ROOT = new URL('./', self.location).href;   // the app's folder, e.g. https://user.github.io/fawaz/
 
-// Everything the page needs to run, relative to this file.
+// Everything the page needs to run, relative to this file. Every module must be listed: on the first visit they load
+// before this worker is in charge. A listed file that does not exist stops the whole set from being saved.
 const SHELL = [
+  // <files>
   './',
-  'manifest.webmanifest',
-  'css/arcade.css',
-  'js/app.js',
-  'js/kit.js',
-  'js/games/registry.js',
-  'js/games/loftline.js',
-  'js/games/unstamp.js',
-  'js/games/lash.js',
+  'css/dusk.css',
+  'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
-  'icons/apple-touch-icon.png',
+  'js/main.js',
+  'js/render/effects.js',
+  'js/render/index.js',
+  'js/render/props/busstop.js',
+  'js/render/props/finish.js',
+  'js/render/props/gates.js',
+  'js/render/props/hazards.js',
+  'js/render/props/kit.js',
+  'js/render/props/stack.js',
+  'js/render/props/taxidoor.js',
+  'js/render/props/weather.js',
+  'js/render/rider.js',
+  'js/render/road.js',
+  'js/render/roadside.js',
+  'js/render/shaderlib.js',
+  'js/render/signs.js',
+  'js/render/sky.js',
+  'js/render/util.js',
+  'js/render/vehicleArt.js',
+  'js/render/vehicleGeo.js',
+  'js/render/vehicles.js',
+  'js/sim/bots.js',
+  'js/sim/collide.js',
+  'js/sim/constants.js',
+  'js/sim/index.js',
+  'js/sim/orders.js',
+  'js/sim/rng.js',
+  'js/sim/scoring.js',
+  'js/sim/sim.js',
+  'js/sim/stack.js',
+  'js/sim/traffic.js',
+  'js/sim/tunables.js',
+  'js/sim/weather.js',
+  'js/ui/audio.js',
+  'js/ui/board.js',
+  'js/ui/dom.js',
+  'js/ui/haptics.js',
+  'js/ui/hud.js',
+  'js/ui/input.js',
+  'js/ui/pause.js',
+  'js/ui/result.js',
+  'js/ui/settings.js',
+  'js/ui/storage.js',
+  'manifest.webmanifest',
+  'vendor/three.module.min.js',
+  // </files>
 ];
-
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 // One saved entry per file: no query string, no #game, and index.html is the same document as ./
 function keyOf(address) {
@@ -60,9 +100,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      // Only this app's own old caches: other sites on the same github.io address share the cache storage.
       .then((keys) => Promise.all(keys
-        .filter((k) => k.startsWith('thumb-break') && k !== CACHE && k !== FONT_CACHE)
+        .filter((k) => k !== CACHE && OWN_PREFIXES.some((p) => k.startsWith(p)))
         .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
@@ -118,51 +157,10 @@ async function networkFirst(event) {
   }
 }
 
-async function fontFirst(request) {
-  const cache = await caches.open(FONT_CACHE);
-  const hit = await cache.match(request.url);
-  if (hit) return hit;
-  // Ask in 'cors' mode (both Google hosts allow it) so the status is readable and nothing opaque is ever saved.
-  const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
-  if (response.ok) cache.put(request.url, response.clone()).catch(() => {});
-  return response;
-}
-
-// Save one font address. For the Google Fonts stylesheet, also save the Latin font files it points to: on the very
-// first visit they load before this worker is in charge, and the first offline launch should still have them.
-async function saveFont(cache, address, followCss) {
-  const url = new URL(address);
-  if (!FONT_HOSTS.includes(url.hostname)) return;
-  let response = await cache.match(address);
-  if (!response) {
-    response = await fetch(address, { mode: 'cors', credentials: 'omit' });
-    if (!response.ok) return;
-    await cache.put(address, response.clone());
-  }
-  if (!followCss || url.hostname !== 'fonts.googleapis.com' || response.type === 'opaque') return;
-  const css = await response.text();
-  const files = new Set();
-  const latin = /\/\*\s*latin\s*\*\/[^}]*?url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
-  for (let m = latin.exec(css); m; m = latin.exec(css)) files.add(m[1]);
-  await Promise.all([...files].slice(0, 12).map((file) => saveFont(cache, file, false).catch(() => {})));
-}
-
-// The page reports the font addresses it loaded before this worker took control.
-self.addEventListener('message', (event) => {
-  const data = event.data;
-  if (!data || data.type !== 'save-fonts' || !Array.isArray(data.urls)) return;
-  event.waitUntil(caches.open(FONT_CACHE).then((cache) =>
-    Promise.all(data.urls.slice(0, 24).map((u) => saveFont(cache, String(u), true).catch(() => {})))));
-});
-
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
-  if (url.origin === self.location.origin) {
-    if (!url.href.startsWith(ROOT)) return;   // outside this app's folder
-    event.respondWith(networkFirst(event));
-  } else if (FONT_HOSTS.includes(url.hostname)) {
-    event.respondWith(fontFirst(request).catch(() => fetch(request)));
-  }
+  if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;   // not one of this app's files
+  event.respondWith(networkFirst(event));
 });

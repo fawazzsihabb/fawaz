@@ -2,79 +2,132 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Thumb Break</title>
-<meta name="claude:search" content="Thumb Break is a pocket arcade of three small original games made for a phone held in one hand. Pick a game from the menu, play with taps and drags, and try to beat your best score, which is kept on the device. It is a bold cobalt and navy page with chunky lettering and flat geometric shapes; also called a mini game collection, a boredom killer or a casual mobile web arcade.">
-<meta name="theme-color" content="#2b3fd6">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<title>Dusk Stack</title>
+<meta name="description" content="Ride a courier motorbike through a wet port city at dusk with a wobbling stack of crates, and reach the lit door before the rain.">
+<meta name="claude:search" content="Dusk Stack is an original one-thumb phone game played upright in the browser. You are a courier on a small motorbike in the made-up tropical port city of Lumaya at dusk, with a wobbling stack of crates strapped behind you, one address and rain due in about two minutes. Drag to steer, push up to speed up, pull down to brake: ride fast but smooth through three districts of stop-and-go traffic, because hard steering or braking makes the stack lean and the top crate slides off. Stop at the lit door before the rain for full pay, earn up to three stars on six orders and their Doubles, and beat your best pay, which is kept on the device. It is a moody real-time 3D wet street with brake lights, bus shelters and street lamps; also called a delivery rider game, a motorbike traffic dodging game, a crate balancing courier game or a rainy night city riding game.">
+<meta name="theme-color" content="#14202a">
+<meta name="color-scheme" content="dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Thumb Break">
+<meta name="apple-mobile-web-app-title" content="Dusk Stack">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Onest:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/arcade.css">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="css/dusk.css">
 </head>
 <body>
-<main id="app" class="app">
+<div id="page" class="page">
 
-  <section id="menu" class="screen menu" aria-labelledby="wordmark">
-    <header class="mast">
-      <h1 id="wordmark" class="wordmark"><span>Thumb</span> <span>Break</span></h1>
-      <p class="lede">Three small games for one thumb. Pick one, beat your best, put the phone away.</p>
-    </header>
-    <ul id="cards" class="cards"></ul>
-    <p id="note" class="note" role="status" hidden></p>
-    <footer class="foot">
-      <button id="sound" class="chip" type="button" aria-pressed="true">Sound on</button>
-      <p class="fine">Best scores stay on this phone.</p>
-    </footer>
-  </section>
+  <main id="stage" class="stage" data-mode="boot">
+    <canvas id="cv" class="cv" role="img" aria-label="The street ahead of your motorbike"></canvas>
+    <div id="shade" class="shade" aria-hidden="true"></div>
 
-  <section id="play" class="screen play" hidden aria-live="off">
-    <header class="hud">
-      <button id="back" class="icon-btn" type="button" aria-label="Back to menu">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="hud-name">
-        <p id="g-title" class="hud-title"></p>
-        <p id="g-status" class="hud-status"></p>
+    <!-- In-run HUD: everything in the top band -->
+    <header id="hud" class="hud" hidden>
+      <div id="hud-progress" class="progress" role="progressbar" aria-label="Distance to the door" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span class="progress-fill"></span>
+        <span class="progress-ticks"></span>
+        <span class="progress-door" aria-hidden="true"></span>
       </div>
-      <div class="hud-score">
-        <span id="score" class="score">0</span>
-        <p class="hud-best"><span id="score-label">Best</span> <span id="best">0</span></p>
-      </div>
-      <button id="pause" class="icon-btn" type="button" aria-label="Pause">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>
-      </button>
-    </header>
-
-    <div id="stage" class="stage">
-      <canvas id="cv" role="img" aria-label="Game area"></canvas>
-      <div id="ready" class="ready">
-        <p id="hint" class="hint"></p>
-        <p id="go" class="go">Touch to start</p>
-      </div>
-      <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-head">
-        <div class="sheet-card">
-          <p id="sheet-head" class="sheet-head"></p>
-          <p id="sheet-score" class="sheet-score"></p>
-          <p id="sheet-best" class="sheet-best"></p>
-          <div class="sheet-actions">
-            <button id="sheet-main" class="btn btn-main" type="button"></button>
-            <button id="sheet-restart" class="btn" type="button">Start over</button>
-            <button id="sheet-menu" class="btn" type="button">All games</button>
-            <button id="sheet-sound" class="btn btn-quiet" type="button" aria-pressed="true">Sound on</button>
-          </div>
+      <div class="hud-row">
+        <div id="hud-clock" class="plate clockplate">
+          <span id="hud-rain" class="hud-rain" aria-live="off">RAIN 2:10</span>
+          <span id="hud-speed" class="hud-speed">0 km/h</span>
         </div>
+        <div id="hud-pips" class="pips" role="img" aria-label="Crates on the bike"></div>
+        <button id="hud-pause" class="roundbtn" type="button" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="butt"/></svg>
+        </button>
       </div>
-    </div>
-  </section>
+    </header>
+    <p id="hud-gate" class="gate plate" hidden><span class="gate-name"></span><span class="gate-split"></span></p>
+    <p id="hud-note" class="note" hidden></p>
 
-</main>
-<script type="module" src="js/app.js"></script>
+    <section id="order-card" class="docket" hidden aria-label="This order">
+      <p class="docket-head"><span id="order-no">Order 1</span><span id="order-rain" class="stamp">Rain in 2:10</span></p>
+      <p id="order-text" class="docket-text"></p>
+    </section>
+
+    <p id="hint" class="hint" role="status" hidden></p>
+
+    <!-- Order board -->
+    <section id="board" class="board" data-ui hidden aria-labelledby="board-title">
+      <header class="board-top">
+        <div class="masthead">
+          <h1 id="board-title" class="sign"><span class="sign-main">Dusk Stack</span><span class="sign-sub">Lumaya courier orders</span></h1>
+          <button id="board-settings" class="roundbtn" type="button" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="15" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+          </button>
+        </div>
+        <p id="board-life" class="life"></p>
+        <p id="board-note" class="savenote" role="status" hidden>Saving is off on this device.</p>
+      </header>
+      <div id="board-list" class="board-list"></div>
+      <footer class="board-foot">
+        <button id="board-ride" class="bigbtn" type="button"><span class="bigbtn-main">Ride</span><span id="board-ride-sub" class="bigbtn-sub"></span></button>
+      </footer>
+    </section>
+
+    <!-- Result card -->
+    <section id="result" class="result" data-ui hidden aria-labelledby="result-title">
+      <div class="slip">
+        <div class="slip-top">
+          <button id="result-orders" class="tabbtn" type="button">Orders</button>
+          <span id="result-stars" class="slip-stars"></span>
+        </div>
+        <h2 id="result-title" class="stamp-title">Delivered dry</h2>
+        <p id="result-cause" class="cause"></p>
+        <div id="result-body" class="slip-body"></div>
+        <p id="result-near" class="near" hidden></p>
+      </div>
+      <button id="result-next" class="bigbtn next" type="button" hidden><span class="bigbtn-main">Next order</span><span id="result-next-sub" class="bigbtn-sub"></span></button>
+      <button id="result-again" class="bigbtn again" type="button"><span class="bigbtn-main">Again</span><span id="result-again-sub" class="bigbtn-sub">Same order, new traffic</span></button>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="pause" data-ui hidden aria-label="Paused">
+      <div class="pause-bar">
+        <button id="pause-orders" class="tabbtn light" type="button">Orders</button>
+        <button id="pause-again" class="tabbtn light" type="button">Restart</button>
+        <button id="pause-settings" class="tabbtn light" type="button">Settings</button>
+      </div>
+      <div class="pause-mid">
+        <p id="pause-reason" class="pause-reason">Paused</p>
+        <p id="pause-go" class="pause-go">Touch to ride</p>
+        <button id="pause-reload" class="bigbtn small" type="button" hidden><span class="bigbtn-main">Reload</span></button>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="settings" data-ui hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="panel">
+        <h2 id="settings-title" class="panel-title">Settings</h2>
+        <div class="set-row"><span class="set-name">Sound</span><div class="seg" data-key="sound" role="group" aria-label="Sound"></div></div>
+        <div class="set-row"><span class="set-name">Buzz</span><div class="seg" data-key="haptics" role="group" aria-label="Vibration"></div></div>
+        <div class="set-row"><span class="set-name">Steering</span><div class="seg" data-key="sensitivity" role="group" aria-label="Steering sensitivity"></div></div>
+        <div class="set-row"><span class="set-name">Picture</span><div class="seg" data-key="quality" role="group" aria-label="Graphics quality"></div></div>
+        <p class="set-foot">Scores stay on this device.</p>
+        <button id="settings-done" class="bigbtn small" type="button"><span class="bigbtn-main">Done</span></button>
+      </div>
+    </section>
+  </main>
+
+  <div id="rotate" class="cover" role="status" hidden>
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect x="20" y="6" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M29 44h6" stroke="currentColor" stroke-width="3"/><path d="M8 40a26 26 0 0 0 10 16M18 56l-7 1M18 56l-1-7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+    <p class="cover-main">Turn your phone upright</p>
+    <p class="cover-sub">Dusk Stack is played with one thumb.</p>
+  </div>
+
+  <div id="nowebgl" class="cover" role="alert" hidden>
+    <p class="cover-main">This phone cannot draw the street</p>
+    <p class="cover-sub">Dusk Stack needs WebGL 2. Try the latest Chrome or Safari, or another device.</p>
+  </div>
+
+</div>
+<noscript><p style="font:16px sans-serif;color:#f0e7d2;background:#0d1319;padding:24px;margin:0">Dusk Stack needs JavaScript to run.</p></noscript>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
